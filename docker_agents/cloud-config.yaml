@@ -47,7 +47,12 @@ runcmd:
   - /usr/local/bin/apt-wait.sh
   - sleep 10
   - /usr/local/bin/apt-wait.sh
-  - bash kasm_release/install.sh -e -S agent -p $AGENT_ADDRESS -m {upstream_auth_address} -i {server_id} -r {provider_name} -M {manager_token}
+  - |
+    OTEL_OPT=""
+    if [ -n '{otel_token}' ]; then
+        OTEL_OPT='--otel-token {otel_token}'
+    fi
+    bash kasm_release/install.sh -e -S agent -p $AGENT_ADDRESS -m {upstream_auth_address} -i {server_id} -r {provider_name} -M {manager_token} $OTEL_OPT
   - rm kasm.tar.gz
   - rm -rf kasm_release
 swap:

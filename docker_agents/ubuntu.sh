@@ -6,6 +6,7 @@ set -ex
 GIVEN_HOSTNAME='{server_hostname}'
 GIVEN_FQDN='{server_external_fqdn}'
 MANAGER_TOKEN='{manager_token}'
+OTEL_TOKEN='{otel_token}'
 # Ensure the Upstream Auth Address in the Zone is set to an actual DNS name or IP and NOT $request_host$
 MANAGER_ADDRESS='{upstream_auth_address}'
 SERVER_ID='{server_id}'
@@ -98,7 +99,12 @@ apt_wait
 #apt install -y qemu-guest-agent
 #systemctl enable --now qemu-guest-agent.service
 
-bash kasm_release/install.sh -e -S agent -p $AGENT_ADDRESS -m $MANAGER_ADDRESS -i $SERVER_ID -r $PROVIDER_NAME -M $MANAGER_TOKEN
+INSTALL_OPTS=()
+if [ -n "$OTEL_TOKEN" ]; then
+  INSTALL_OPTS+=(--otel-token "$OTEL_TOKEN")
+fi
+
+bash kasm_release/install.sh -e -S agent -p $AGENT_ADDRESS -m $MANAGER_ADDRESS -i $SERVER_ID -r $PROVIDER_NAME -M $MANAGER_TOKEN "${{INSTALL_OPTS[@]}}"
 
 # Cleanup the downloaded and extracted files
 rm kasm.tar.gz
