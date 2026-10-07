@@ -24,6 +24,9 @@ Kasm replaces variables in the script that are wrapped in curly brackets, such a
 | upstream_auth_address | The upstream auth setting defined for the Zone. See the section below dedicated to this setting.                                         |
 | server_id             | The unique ID created by Kasm for this server, which is needed for the installation of the Kasm Agent.                                   |
 | provider_name         | The name of the cloud service provider the VM is deployed to, this is used by the installer of the Kasm Agent.                           |
+| otel_token            | The OTel bearer token, passed to install.sh as --otel-token so agent telemetry reaches the app collector. Empty if OTel is disabled.     |
+
+The otel_token variable is available starting with Kasm Workspaces 1.20.0. Startup scripts that do not reference it are unaffected.
 
 ### Escaping Brackets
 If your script uses curly brackets, aside from Kasm variables, you must escape them by doubling them up. Here is an example.
