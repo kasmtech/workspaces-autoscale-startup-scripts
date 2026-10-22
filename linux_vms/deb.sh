@@ -73,19 +73,15 @@ _json_escape() {{
 # Forward one log line to Kasm Workspaces (POST
 # /api/internal/desktop-service/servers/<server_id>/log-batches, bearer KASM_CHECKIN_JWT).
 # Fire-and-forget: runs in the background so a slow/unreachable API never delays the
-# install. On a 404 (a Kasm build without that route) it falls back to
-# /api/component_log, then once more to /api/kasm_session_log for Kasm 1.17 and
-# earlier, both with the token in the body. Without KASM_SERVER_ID it starts at
-# /api/component_log.
+# install.
 # POST $2 to $1 via curl if available, else wget (bootstrap.sh only guarantees one
 # of the two is installed before deb.sh's own "apt install -y wget curl" runs).
-# $4, when set, is sent as a bearer token via stdin (curl) or a private temp wgetrc
+# $4 is sent as a bearer token via stdin (curl) or a private temp wgetrc
 # (wget) so it never appears on the command line.
-# Echoes the resulting HTTP status code so send_kasm_log's retry/fallback loop
+# Echoes the resulting HTTP status code so send_kasm_log's retry loop
 # behaves the same regardless of which downloader is present.
 _http_post_status() {{
-  local url="$1" body="$2" cert_opt="$3" bearer="${{4:-}}" auth_header=""
-  [ -n "$bearer" ] && auth_header="Authorization: Bearer $bearer"
+  local url="$1" body="$2" cert_opt="$3" auth_header="Authorization: Bearer $4"
   if command -v curl >/dev/null 2>&1; then
     printf '%s\n' "$auth_header" | curl $cert_opt -sS -o /dev/null -w '%{{http_code}}' --max-time 10 \
       -X POST -H "Content-Type: application/json" -H @- -d "$body" "$url" 2>/dev/null
@@ -94,7 +90,7 @@ _http_post_status() {{
   local wget_cert_opt="" wget_config
   [ "$cert_opt" = "-k" ] && wget_cert_opt="--no-check-certificate"
   wget_config=$(mktemp) || return 0
-  printf '%s\n' "${{auth_header:+header = $auth_header}}" >"$wget_config"
+  printf 'header = %s\n' "$auth_header" >"$wget_config"
   wget --config="$wget_config" $wget_cert_opt -q -O /dev/null --server-response --timeout=10 \
     --header="Content-Type: application/json" --post-data="$body" "$url" 2>&1 \
     | grep -oE 'HTTP/[0-9.]+ [0-9]+' | tail -1 | cut -d' ' -f2
@@ -104,9 +100,9 @@ _http_post_status() {{
 send_kasm_log() {{
   local level="$1" message="$2"
   command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || return 0
-  [ -n "${{KASM_CHECKIN_JWT:-}}" ] && [ -n "${{KASM_UPSTREAM_AUTH_ADDRESS:-}}" ] || return 0
+  [ -n "${{KASM_CHECKIN_JWT:-}}" ] && [ -n "${{KASM_UPSTREAM_AUTH_ADDRESS:-}}" ] && [ -n "${{KASM_SERVER_ID:-}}" ] || return 0
 
-  local host msg_json body cert_opt
+  local host msg_json body cert_opt url
   if [ -n "$KASM_SERVER_HOSTNAME" ]; then
     host="$KASM_SERVER_HOSTNAME"
   else
@@ -117,8 +113,7 @@ send_kasm_log() {{
   else
     cert_opt="-k"
   fi
-  local token_json host_json level_json ingest_json entry legacy_body
-  token_json=$(_json_escape "$KASM_CHECKIN_JWT")
+  local host_json level_json ingest_json entry
   host_json=$(_json_escape "$host")
   level_json=$(_json_escape "$level")
   msg_json=$(_json_escape "$message")
@@ -126,39 +121,17 @@ send_kasm_log() {{
   entry=$(printf '{{"host":"%s","application":"startup-script","levelname":"%s","message":"%s","ingest_date":"%s"}}' \
     "$host_json" "$level_json" "$msg_json" "$ingest_json")
   body=$(printf '{{"log_message":[%s]}}' "$entry")
-  legacy_body=$(printf '{{"token":"%s","logs":[%s]}}' "$token_json" "$entry")
+  url="https://$KASM_UPSTREAM_AUTH_ADDRESS/api/internal/desktop-service/servers/$KASM_SERVER_ID/log-batches"
 
   (
     set +e
-    if [ -n "$KASM_SERVER_ID" ]; then
-      url="https://$KASM_UPSTREAM_AUTH_ADDRESS/api/internal/desktop-service/servers/$KASM_SERVER_ID/log-batches"
-      bearer="$KASM_CHECKIN_JWT"
-    else
-      url="https://$KASM_UPSTREAM_AUTH_ADDRESS/api/component_log"
-      body="$legacy_body"
-      bearer=""
-    fi
     attempt=1
     while [ "$attempt" -le 3 ]; do
-      code=$(_http_post_status "$url" "$body" "$cert_opt" "$bearer")
+      code=$(_http_post_status "$url" "$body" "$cert_opt" "$KASM_CHECKIN_JWT")
 
       case "$code" in
         2??)
           exit 0
-          ;;
-        404)
-          case "$url" in
-            */log-batches)
-              url="https://$KASM_UPSTREAM_AUTH_ADDRESS/api/component_log"
-              body="$legacy_body"
-              bearer=""
-              continue
-              ;;
-            */api/component_log)
-              url="https://$KASM_UPSTREAM_AUTH_ADDRESS/api/kasm_session_log"
-              continue
-              ;;
-          esac
           ;;
       esac
 

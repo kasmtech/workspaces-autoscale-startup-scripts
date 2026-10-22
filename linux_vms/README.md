@@ -225,6 +225,6 @@ Each log line is also forwarded to Kasm Workspaces so autoscale failures are vis
 
 By default the log-forwarding request does not verify the Kasm API's TLS certificate (`curl -k`), matching the Windows startup script's `-VerifyKasmApiCert` switch, which is also off unless explicitly passed. Set `KASM_VERIFY_API_CERT=1` to require a valid certificate instead.
 
-Logs are POSTed to `/api/internal/desktop-service/servers/{server_id}/log-batches` with `{checkin_jwt}` as an `Authorization: Bearer` token. If that returns a 404 (a Kasm build without the route), or `{server_id}` was not supplied, the script falls back to `/api/component_log` (Kasm 1.18+), then once more to `/api/kasm_session_log` for Kasm 1.17 and earlier, reusing the component_log payload shape.
+Logs are POSTed to `/api/internal/desktop-service/servers/{server_id}/log-batches` with `{checkin_jwt}` as an `Authorization: Bearer` token. Log forwarding is skipped if `{server_id}` was not supplied.
 
 Additional KasmVNC installers for other distros can be found on the public [KasmVNC github repository](https://github.com/kasmtech/KasmVNC/releases)
