@@ -14,6 +14,7 @@ Kasm replaces variables in the script that are wrapped in curly brackets, such a
 | upstream_auth_address      | The resolvable hostname, IP, or FQDN of the KASM API server. The token `{upstream_auth_address}` will be replaced with the value of "Zone" > "Upstream Auth Address" from the autoscale configuration's zone. |
 | checkin_jwt        | The registration token (JWT) created by Kasm for the newly created server. The token `{checkin_jwt}` will be replaced with a Kasm-generated registration token that is valid for 4 hours. |                                                                                                                                                                
 | server_hostname     | The name of the computer object Kasm created for this server. The token `{server_hostname}` will be replaced with that name. Used as the `host` value reported in logs forwarded to Kasm Workspaces; falls back to the VM's own hostname when this is empty (e.g. on hypervisors that don't set the VM hostname to match at provision time). |
+| server_id           | The UUID Kasm created for the new server. The token `{server_id}` will be replaced with that id. Used in the path of the log-forwarding request; it must match the `server_id` inside `{checkin_jwt}`. |
 
 **NOTE: Linux AD join uses one-time password, not username**
 On Linux, Kasm pre-creates the machine account in AD and provides a one-time join password via `{ad_join_credential}`. The scripts use `realm join --one-time-password` with this value. No AD username is required.
@@ -224,6 +225,6 @@ Each log line is also forwarded to Kasm Workspaces so autoscale failures are vis
 
 By default the log-forwarding request does not verify the Kasm API's TLS certificate (`curl -k`), matching the Windows startup script's `-VerifyKasmApiCert` switch, which is also off unless explicitly passed. Set `KASM_VERIFY_API_CERT=1` to require a valid certificate instead.
 
-Logs are POSTed to `/api/component_log` (Kasm 1.18+). If that returns a 404, the script falls back once to `/api/kasm_session_log` for Kasm 1.17 and earlier, reusing the same payload shape.
+Logs are POSTed to `/api/internal/desktop-service/servers/{server_id}/log-batches` with `{checkin_jwt}` as an `Authorization: Bearer` token. Log forwarding is skipped if `{server_id}` was not supplied.
 
 Additional KasmVNC installers for other distros can be found on the public [KasmVNC github repository](https://github.com/kasmtech/KasmVNC/releases)

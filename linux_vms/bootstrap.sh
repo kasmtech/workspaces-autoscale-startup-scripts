@@ -15,6 +15,7 @@ export KASM_CONNECTION_PASSWORD="{connection_password}"
 export KASM_DOMAIN="{domain}"
 export KASM_AD_JOIN_CREDENTIAL="{ad_join_credential}"
 export KASM_SERVER_HOSTNAME="{server_hostname}"
+export KASM_SERVER_ID="{server_id}"
 
 # --- Optional feature overrides ----------------------------------------------
 # Uncomment and set any of these to override the defaults baked into deb.sh / rpm.sh.
