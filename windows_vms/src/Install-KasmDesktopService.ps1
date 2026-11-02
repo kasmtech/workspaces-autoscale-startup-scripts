@@ -167,17 +167,17 @@ Function Test-RegistrationToken {
             $Registration_Attempts++
 
             Write-Log "Checking Kasm Manager for provisioned server"
-            $API_Response = Invoke-RestMethod -Uri "https://$KasmHostname/api/admin/get_server_file_mappings?token=$RegistrationToken" -UseBasicParsing -Method "GET" -ContentType "application/json"
+            Invoke-RestMethod -Uri "https://$KasmHostname/api/internal/desktop-service/servers/$ServerId/file-mappings" -UseBasicParsing -Method "GET" -Headers @{ Authorization = "Bearer $RegistrationToken" } | Out-Null
 
-            if ($API_Response -match "Access Denied!") {
-                Write-Log "Kasm Manager has not yet provisioned server"
-            } else {
-                Write-Log "Verified registration token with Kasm Manager $KasmHostname"
-                return
-            }
+            Write-Log "Verified registration token with Kasm Manager $KasmHostname"
+            return
         } catch {
             $statusCode = $_.Exception.Response.StatusCode.value__
-            Write-Log "Error while connecting to Kasm: $($_.Exception.Message) ; HTTP Status Code: $statusCode" -EntryType "Error"
+            if ($statusCode -eq 404) {
+                Write-Log "Kasm Manager has not yet provisioned server"
+            } else {
+                Write-Log "Error while connecting to Kasm: $($_.Exception.Message) ; HTTP Status Code: $statusCode" -EntryType "Error"
+            }
         }
 
         if ($Registration_Attempts -ge 20) {

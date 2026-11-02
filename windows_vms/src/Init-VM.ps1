@@ -51,7 +51,7 @@ trap {
 }
 
 Import-Module $ScriptDirectory\Utils.psm1 -Force
-Set-LoggingProperties -KasmHostname $KasmHostname -Token $RegistrationToken -ServerName $ServerName -VerifyKasmApiCert:$VerifyKasmApiCert
+Set-LoggingProperties -KasmHostname $KasmHostname -Token $RegistrationToken -ServerName $ServerName -ServerId $ServerId -VerifyKasmApiCert:$VerifyKasmApiCert
 
 $DesktopServiceScript = "$ScriptDirectory\Install-KasmDesktopService.ps1"
 $DomainJoinScript = "$ScriptDirectory\Join-Domain.ps1"

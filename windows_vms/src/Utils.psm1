@@ -8,6 +8,7 @@ $KasmLogFile = "$ScriptDirectory\kasm_startup_script.log"
 $script:ModuleToken = $null
 $script:ModuleKasmHostname = $null
 $script:ModuleServerName = $null
+$script:ModuleServerId = $null
 $script:ModuleVerifyKasmApiCert = $false
 
 Function Set-LoggingProperties {
@@ -21,12 +22,16 @@ Function Set-LoggingProperties {
         [Parameter(Mandatory=$false)]
         [string]$ServerName,
 
+        [Parameter(Mandatory=$false)]
+        [string]$ServerId,
+
         [switch]$VerifyKasmApiCert
     )
 
     # Store values in script scope so it’s usable for the entire session
     $script:ModuleKasmHostname = $KasmHostname
     $script:ModuleToken = $Token
+    $script:ModuleServerId = $ServerId
     $script:ModuleVerifyKasmApiCert = $VerifyKasmApiCert.IsPresent
 
     if ($null -eq $ServerName -or $ServerName -eq "") {
@@ -104,7 +109,7 @@ Function Send-KasmLog {
         [string]$EntryType = "Information"
     )
 
-    if ([string]::IsNullOrEmpty($ModuleToken) -or [string]::IsNullOrEmpty($ModuleKasmHostname)) {
+    if ([string]::IsNullOrEmpty($ModuleToken) -or [string]::IsNullOrEmpty($ModuleKasmHostname) -or [string]::IsNullOrEmpty($ModuleServerId)) {
         return
     }
 
@@ -116,8 +121,7 @@ Function Send-KasmLog {
     }
 
     $jsonBody = @{
-        token = $ModuleToken
-        logs = @(
+        log_message = @(
             @{
                 host = $ModuleServerName
                 application = "windows-startup-script"
@@ -129,7 +133,7 @@ Function Send-KasmLog {
     } | ConvertTo-Json
 
     $sendScript = {
-        param($Url, $jsonBody, $verifyCert, $logFile, $maxRetries, $retryDelay, $psInstance)
+        param($Url, $jsonBody, $token, $verifyCert, $logFile, $maxRetries, $retryDelay, $psInstance)
 
         Add-Type -AssemblyName System.Net.Http
 
@@ -142,6 +146,7 @@ Function Send-KasmLog {
             $client = [System.Net.Http.HttpClient]::new()
         }
         $client.Timeout = [System.TimeSpan]::FromSeconds(10)
+        $client.DefaultRequestHeaders.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $token)
 
         try {
             for ($attempt = 1; $attempt -le $maxRetries; $attempt++) {
@@ -180,12 +185,13 @@ Function Send-KasmLog {
 
     $ps = [System.Management.Automation.PowerShell]::Create()
     $ps.AddScript($sendScript)                                        | Out-Null
-    $Url        = "https://$ModuleKasmHostname/api/component_log"
+    $Url        = "https://$ModuleKasmHostname/api/internal/desktop-service/servers/$ModuleServerId/log-batches"
     $MaxRetries = 3
     $RetryDelay = 2
 
     $ps.AddArgument($Url)                            | Out-Null
     $ps.AddArgument($jsonBody)                       | Out-Null
+    $ps.AddArgument($ModuleToken)                    | Out-Null
     $ps.AddArgument($script:ModuleVerifyKasmApiCert) | Out-Null
     $ps.AddArgument($KasmLogFile)                    | Out-Null
     $ps.AddArgument($MaxRetries)                     | Out-Null
