@@ -614,14 +614,30 @@ enable_homedir_creation() {{
 
 kasm_checkin() {{
   log INFO "Signaling Kasm server ready"
-  if curl -k -fsS -X POST \
-      -H "Content-Type: application/json" \
-      --data '{{"status":"running","status_message":"Startup complete","status_progress":"100"}}' \
-      "https://$KASM_UPSTREAM_AUTH_ADDRESS/api/set_server_status?token=$KASM_CHECKIN_JWT"; then
-    log INFO "Kasm check-in successful"
-  else
-    log ERROR "Kasm check-in failed, server may not be marked ready in Kasm UI"
+  if [ -z "${{KASM_SERVER_ID:-}}" ]; then
+    log ERROR "Kasm check-in skipped: no server_id supplied"
+    return
   fi
+  local cert_opt code
+  if [ "$VERIFY_API_CERT" -eq 1 ]; then
+    cert_opt=""
+  else
+    cert_opt="-k"
+  fi
+  code=$(_http_post_status \
+    "https://$KASM_UPSTREAM_AUTH_ADDRESS/api/internal/desktop-service/servers/$KASM_SERVER_ID/status-reports" \
+    '{{}}' "$cert_opt" "$KASM_CHECKIN_JWT")
+  case "$code" in
+    2??)
+      log INFO "Kasm check-in successful"
+      ;;
+    409)
+      log WARNING "Kasm check-in declined: server is being torn down"
+      ;;
+    *)
+      log ERROR "Kasm check-in failed (HTTP ${{code:-none}}), server may not be marked ready in Kasm UI"
+      ;;
+  esac
 }}
 
 install_ad_join() {{
