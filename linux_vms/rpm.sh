@@ -626,7 +626,7 @@ kasm_checkin() {{
   fi
   code=$(_http_post_status \
     "https://$KASM_UPSTREAM_AUTH_ADDRESS/api/internal/desktop-service/servers/$KASM_SERVER_ID/status-reports" \
-    '{{}}' "$cert_opt" "$KASM_CHECKIN_JWT")
+    '{{}}' "$cert_opt" "$KASM_CHECKIN_JWT") || true
   case "$code" in
     2??)
       log INFO "Kasm check-in successful"
