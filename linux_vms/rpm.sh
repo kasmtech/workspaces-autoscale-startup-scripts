@@ -78,20 +78,21 @@ _json_escape() {{
 # of the two is installed before rpm.sh's own "dnf install -y wget curl" runs).
 # $4 is sent as a bearer token via stdin (curl) or a private temp wgetrc
 # (wget) so it never appears on the command line.
-# Echoes the resulting HTTP status code so send_kasm_log's retry loop
-# behaves the same regardless of which downloader is present.
+# Echoes the resulting HTTP status code so the send_kasm_log and server_checkin
+# retry loops behave the same regardless of which downloader is present. curl's
+# error message goes to the optional file $5; wget is quiet, so it leaves none.
 _http_post_status() {{
-  local url="$1" body="$2" cert_opt="$3" auth_header="Authorization: Bearer $4"
+  local url="$1" body="$2" cert_opt="$3" auth_header="Authorization: Bearer $4" err_file="${{5:-/dev/null}}"
   if command -v curl >/dev/null 2>&1; then
     printf '%s\n' "$auth_header" | curl $cert_opt -sS -o /dev/null -w '%{{http_code}}' --max-time 10 \
-      -X POST -H "Content-Type: application/json" -H @- -d "$body" "$url" 2>/dev/null
+      -X POST -H "Content-Type: application/json" -H @- -d "$body" "$url" 2>"$err_file"
     return
   fi
   local wget_cert_opt="" wget_config
   [ "$cert_opt" = "-k" ] && wget_cert_opt="--no-check-certificate"
   wget_config=$(mktemp) || return 0
   printf 'header = %s\n' "$auth_header" >"$wget_config"
-  wget --config="$wget_config" $wget_cert_opt -q -O /dev/null --server-response --timeout=10 \
+  wget --config="$wget_config" $wget_cert_opt -q -O /dev/null --server-response --timeout=10 --tries=1 \
     --header="Content-Type: application/json" --post-data="$body" "$url" 2>&1 \
     | grep -oE 'HTTP/[0-9.]+ [0-9]+' | tail -1 | cut -d' ' -f2
   rm -f "$wget_config"
@@ -612,32 +613,72 @@ enable_homedir_creation() {{
   systemctl restart sssd
 }}
 
-kasm_checkin() {{
-  log INFO "Signaling Kasm server ready"
+server_checkin() {{
+  local max_attempts=5 delay=5 attempt=1 cert_opt code reason url err_file detail
+  log INFO "Check-in: reporting server ready to $KASM_UPSTREAM_AUTH_ADDRESS"
   if [ -z "${{KASM_SERVER_ID:-}}" ]; then
-    log ERROR "Kasm check-in skipped: no server_id supplied"
+    log ERROR "Check-in skipped: server_id is empty"
     return
   fi
-  local cert_opt code
   if [ "$VERIFY_API_CERT" -eq 1 ]; then
     cert_opt=""
   else
     cert_opt="-k"
   fi
-  code=$(_http_post_status \
-    "https://$KASM_UPSTREAM_AUTH_ADDRESS/api/internal/desktop-service/servers/$KASM_SERVER_ID/status-reports" \
-    '{{}}' "$cert_opt" "$KASM_CHECKIN_JWT") || true
-  case "$code" in
-    2??)
-      log INFO "Kasm check-in successful"
-      ;;
-    409)
-      log WARNING "Kasm check-in declined: server is being torn down"
-      ;;
-    *)
-      log ERROR "Kasm check-in failed (HTTP ${{code:-none}}), server may not be marked ready in Kasm UI"
-      ;;
-  esac
+  url="https://$KASM_UPSTREAM_AUTH_ADDRESS/api/internal/desktop-service/servers/$KASM_SERVER_ID/status-reports"
+  err_file=$(mktemp) || err_file=/dev/null
+
+  # Only no-response and 5xx are retried; a 4xx answer will not change on retry.
+  while :; do
+    code=$(_http_post_status "$url" '{{}}' "$cert_opt" "$KASM_CHECKIN_JWT" "$err_file") || true
+    case "$code" in
+      2??)
+        log INFO "Check-in succeeded"
+        break
+        ;;
+      401)
+        log ERROR "Check-in rejected (HTTP 401): checkin_jwt is invalid or expired"
+        break
+        ;;
+      403)
+        log ERROR "Check-in rejected (HTTP 403): checkin_jwt is for a different server, or the API does not support check-in without the desktop service"
+        break
+        ;;
+      404)
+        log ERROR "Check-in rejected (HTTP 404): server $KASM_SERVER_ID not found"
+        break
+        ;;
+      409)
+        log WARNING "Check-in declined (HTTP 409): server is being destroyed"
+        break
+        ;;
+      "" | 000)
+        detail=$(head -n 1 "$err_file" 2>/dev/null) || true
+        if [ -n "$detail" ]; then
+          log WARNING "Check-in request error: $detail"
+          reason="no response from $KASM_UPSTREAM_AUTH_ADDRESS"
+        else
+          reason="no response from $KASM_UPSTREAM_AUTH_ADDRESS (DNS, connection, TLS or timeout)"
+        fi
+        ;;
+      5??)
+        reason="API error (HTTP $code)"
+        ;;
+      *)
+        log ERROR "Check-in rejected (HTTP $code)"
+        break
+        ;;
+    esac
+    if [ "$attempt" -ge "$max_attempts" ]; then
+      log ERROR "Check-in failed after $max_attempts attempts: $reason; server will not be marked ready"
+      break
+    fi
+    log WARNING "Check-in attempt $attempt/$max_attempts failed: $reason; retrying in ${{delay}}s"
+    sleep "$delay"
+    attempt=$((attempt + 1))
+    delay=$((delay * 2))
+  done
+  [ "$err_file" = /dev/null ] || rm -f "$err_file"
 }}
 
 install_ad_join() {{
@@ -691,10 +732,10 @@ if [ "$ENABLE_KDS" -eq 1 ]; then
   install_kds
 fi
 
-# When KDS is not installed, signal Kasm directly that the server is ready.
-# KDS handles its own checkin via register_wizard.sh when ENABLE_KDS=1.
+# Without KDS, check this server in to the Kasm Workspaces deployment directly.
+# KDS handles its own check-in via register_wizard.sh when ENABLE_KDS=1.
 if [ "$ENABLE_KDS" -eq 0 ]; then
-  kasm_checkin
+  server_checkin
 fi
 
 echo "===== KASM RPM INSTALL COMPLETED $(date) ====="

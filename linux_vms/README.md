@@ -168,15 +168,15 @@ When using AD join with autoscale:
 - Enable **Require Server Checkin** so Kasm waits for the VM to fully configure itself before accepting sessions.
 - The **Kasm Desktop Service Installed** toggle must match whether KDS is actually running on the VM:
   - `ENABLE_KDS=1` → toggle **on**: KDS registers the server and handles checkin automatically via `register_wizard.sh`.
-  - `ENABLE_KDS=0` → toggle **off**: the script signals readiness at the end of the startup script via `POST /api/internal/desktop-service/servers/{server_id}/status-reports` with `{checkin_jwt}` as an `Authorization: Bearer` token.
-- Both configurations work with AD SSO RDP. With `ENABLE_KDS=1`, KDS also provides keepalive heartbeats to Kasm; with `ENABLE_KDS=0`, the script performs a direct HTTPS check-in to `{upstream_auth_address}`, outbound port **443** to the Kasm API must be reachable in addition to inbound **3389** for RDP.
+  - `ENABLE_KDS=0` → toggle **off**: the script checks the server in at the end of the startup script via `POST /api/internal/desktop-service/servers/{server_id}/status-reports` with `{checkin_jwt}` as an `Authorization: Bearer` token. No response and 5xx answers are retried, for up to 5 attempts 5, 10, 20 and 40s apart; 4xx answers are not retried.
+- Both configurations work with AD SSO RDP. With `ENABLE_KDS=1`, KDS also provides keepalive heartbeats to the Kasm Workspaces deployment; with `ENABLE_KDS=0`, the script performs a direct HTTPS check-in to `{upstream_auth_address}`, outbound port **443** to the Kasm Workspaces API must be reachable in addition to inbound **3389** for RDP.
 
 ### Failure behavior
 
 The script runs under `set -euo pipefail`, so any failure in the AD join sequence (DNS resolution, time sync, realm discovery, realm join, or sssd configuration) aborts the entire startup script. Consequences:
 
 - `install_kds` will **not** run, so the server will never register with the Kasm API.
-- The fallback `kasm_checkin` (only used when `ENABLE_KDS=0`) will also not run.
+- The fallback `server_checkin` (only used when `ENABLE_KDS=0`) will also not run.
 - The VM will appear stuck in the autoscale UI until the **Require Server Checkin** timeout expires.
 
 When troubleshooting a server that never came up, check `/var/log/kasm_install.log` on the VM, the AD failure will be near the bottom of the log.
