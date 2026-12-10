@@ -112,8 +112,12 @@ Function Install-KasmDesktopService {
     $InstallerPath = Get-Installer -Directory $ScriptDirectory -Pattern $KasmDesktopServiceInstallerPattern -DownloadUrl $KasmDesktopServiceUrl -DownloadFile $KasmDesktopServiceInstaller
     
     if ($InstallerPath) {
+        # Remember whether an existing service was running so a failed upgrade can restore it
+        $ExistingService = Get-Service -Name "Kasm" -ErrorAction SilentlyContinue
+        $WasRunning = $ExistingService -and $ExistingService.Status -eq "Running"
+
         Stop-KasmDesktopService
-        
+
         Write-Log "Installing Kasm Desktop Service"
         Write-Log "Invoking $InstallerPath"
 
@@ -126,6 +130,20 @@ Function Install-KasmDesktopService {
             }
         } catch {
             $ErrorMessage = "Failed to run installer: $_"
+            Write-Log $ErrorMessage -EntryType "Error"
+
+            # The installer aborts before removing the existing service when its preflight
+            # checks fail, so restart the previous service instead of leaving the VM without one.
+            # If the installer already removed the service, there is nothing to restart.
+            if ($WasRunning -and (Get-Service -Name "Kasm" -ErrorAction SilentlyContinue)) {
+                Write-Log "Restarting previously running Kasm service after failed upgrade" -EntryType "Warning"
+                try {
+                    Start-KasmDesktopService
+                } catch {
+                    Write-Log "Failed to restart previous Kasm service: $_" -EntryType "Error"
+                }
+            }
+
             throw $ErrorMessage
         }
 
