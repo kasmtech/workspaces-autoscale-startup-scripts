@@ -239,7 +239,11 @@ Function Get-Installer {
         [string]$DownloadUrl,
 
         [Parameter(Mandatory=$true)]
-        [string]$DownloadFile
+        [string]$DownloadFile,
+
+        # Passed explicitly: a module function cannot see the calling script's parameters.
+        [Parameter(Mandatory=$false)]
+        [bool]$Offline = $false
     )
 
     # Check for installers in working directory
@@ -248,25 +252,32 @@ Function Get-Installer {
     if ($Installer) {
         Write-Log "Installer found: $Installer"
         return $Installer
-    } 
-    
-    if (-not $Offline) {
-        Write-Log "Downloading $DownloadUrl"
-
-        try {
-            $Installer = "$Directory\$DownloadFile"
-
-            Invoke-Webrequest -Uri $DownloadUrl -OutFile $Installer
-            Write-Log "Downloaded $Installer"
-
-            return $Installer
-        } catch {
-            Write-Log "Failed to download $DownloadUrl $_" -EntryType "Warning"
-            return
-        }
     }
-    
-    return
+
+    if ($Offline) {
+        Write-Log "Offline mode: no installer matching $Pattern in $Directory, not downloading" -EntryType "Warning"
+        return
+    }
+
+    Write-Log "Downloading $DownloadUrl"
+
+    $Installer = "$Directory\$DownloadFile"
+    # Download under a temporary name that no installer lookup pattern matches, and move it
+    # into place only once complete, so an interrupted download is never picked up as the installer.
+    $PartialFile = "$Directory\partial-download-$([guid]::NewGuid()).tmp"
+
+    try {
+        Invoke-Webrequest -Uri $DownloadUrl -OutFile $PartialFile
+        Move-Item -Path $PartialFile -Destination $Installer -Force
+        Write-Log "Downloaded $Installer"
+
+        return $Installer
+    } catch {
+        Write-Log "Failed to download $DownloadUrl $_" -EntryType "Warning"
+        return
+    } finally {
+        Remove-Item -Path $PartialFile -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Test-FileExists {

@@ -39,7 +39,7 @@ $KasmInstallPath = "C:\Program Files\Kasm"
 $ScriptDirectory = $(Split-Path -Parent $MyInvocation.MyCommand.Definition)
 
 Function Install-Winfsp {
-    $InstallerPath = Get-Installer -Directory $ScriptDirectory -Pattern $WinfspMsiPattern -DownloadUrl $WinfspUrl -DownloadFile $WinfspMsi
+    $InstallerPath = Get-Installer -Directory $ScriptDirectory -Pattern $WinfspMsiPattern -DownloadUrl $WinfspUrl -DownloadFile $WinfspMsi -Offline $Offline
 
     if ($InstallerPath) {
         Write-Log "Installing WinFSP"
@@ -110,7 +110,7 @@ Function Assert-KasmServiceStatus {
 Function Install-KasmDesktopService {
     # Look up the exact pinned installer, not a wildcard: an installer left behind by an
     # earlier version must not be picked up in place of the build this script was rendered for.
-    $InstallerPath = Get-Installer -Directory $ScriptDirectory -Pattern $KasmDesktopServiceInstaller -DownloadUrl $KasmDesktopServiceUrl -DownloadFile $KasmDesktopServiceInstaller
+    $InstallerPath = Get-Installer -Directory $ScriptDirectory -Pattern $KasmDesktopServiceInstaller -DownloadUrl $KasmDesktopServiceUrl -DownloadFile $KasmDesktopServiceInstaller -Offline $Offline
     
     if ($InstallerPath) {
         # Remember whether an existing service was running so a failed upgrade can restore it
