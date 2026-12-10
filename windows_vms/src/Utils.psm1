@@ -267,8 +267,9 @@ Function Get-Installer {
     $PartialFile = "$Directory\partial-download-$([guid]::NewGuid()).tmp"
 
     try {
-        Invoke-Webrequest -Uri $DownloadUrl -OutFile $PartialFile
-        Move-Item -Path $PartialFile -Destination $Installer -Force
+        # -ErrorAction Stop: a non-terminating failure in either step must reach catch, not report success.
+        Invoke-Webrequest -Uri $DownloadUrl -OutFile $PartialFile -ErrorAction Stop
+        Move-Item -Path $PartialFile -Destination $Installer -Force -ErrorAction Stop
         Write-Log "Downloaded $Installer"
 
         return $Installer
