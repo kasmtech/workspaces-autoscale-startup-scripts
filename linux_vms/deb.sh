@@ -230,8 +230,8 @@ install_kds() {{
 
   ARCH=$(dpkg --print-architecture)
   case "$ARCH" in
-    amd64) KDS_DEB_URL="https://kasm-static-content.s3.us-east-1.amazonaws.com/kasm_linux_service_installer_x86_64_1.8_fde2adfde.deb" ;;
-    arm64) KDS_DEB_URL="https://kasm-static-content.s3.us-east-1.amazonaws.com/kasm_linux_service_installer_arm64_1.8_fde2adfde.deb" ;;
+    amd64) KDS_DEB_URL="https://kasm-static-content.s3.us-east-1.amazonaws.com/kasm_linux_service_installer_x86_64_1.8_55c11e7e0.deb" ;;
+    arm64) KDS_DEB_URL="https://kasm-static-content.s3.us-east-1.amazonaws.com/kasm_linux_service_installer_arm64_1.8_55c11e7e0.deb" ;;
     *) echo "[ERROR] Unsupported architecture: $ARCH" >&2; exit 1 ;;
   esac
 
