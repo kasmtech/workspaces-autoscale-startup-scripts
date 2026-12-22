@@ -286,8 +286,8 @@ install_kds() {{
 
   ARCH=$(uname -m)
   case "$ARCH" in
-    x86_64)          KDS_RPM_URL="https://kasmweb-build-artifacts.s3.amazonaws.com/kasm_desktop_service/8e3b288d3732c758aa49b01dbf33e5ad864f3d02/kasm-desktop-service_1.8_amd64.rpm" ;;
-    aarch64|arm64)   KDS_RPM_URL="https://kasmweb-build-artifacts.s3.amazonaws.com/kasm_desktop_service/8e3b288d3732c758aa49b01dbf33e5ad864f3d02/kasm-desktop-service_1.8_arm64.rpm" ;;
+    x86_64)          KDS_RPM_URL="https://kasm-static-content.s3.us-east-1.amazonaws.com/kasm_linux_service_installer_x86_64_1.8_55c11e7e0.rpm" ;;
+    aarch64|arm64)   KDS_RPM_URL="https://kasm-static-content.s3.us-east-1.amazonaws.com/kasm_linux_service_installer_arm64_1.8_55c11e7e0.rpm" ;;
     *)               echo "[ERROR] Unsupported architecture: $ARCH" >&2; exit 1 ;;
   esac
 
