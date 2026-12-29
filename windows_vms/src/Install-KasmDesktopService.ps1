@@ -34,13 +34,12 @@ $WinfspMsiPattern = "winfsp-*.msi"
 
 $KasmDesktopServiceInstaller = "{{ kasmDesktopService.installer }}"
 $KasmDesktopServiceUrl = "{{ kasmDesktopService.downloadUrl }}"
-$KasmDesktopServiceInstallerPattern = "kasm_windows_service_installer*.exe"
 
 $KasmInstallPath = "C:\Program Files\Kasm"
 $ScriptDirectory = $(Split-Path -Parent $MyInvocation.MyCommand.Definition)
 
 Function Install-Winfsp {
-    $InstallerPath = Get-Installer -Directory $ScriptDirectory -Pattern $WinfspMsiPattern -DownloadUrl $WinfspUrl -DownloadFile $WinfspMsi
+    $InstallerPath = Get-Installer -Directory $ScriptDirectory -Pattern $WinfspMsiPattern -DownloadUrl $WinfspUrl -DownloadFile $WinfspMsi -Offline $Offline
 
     if ($InstallerPath) {
         Write-Log "Installing WinFSP"
@@ -109,11 +108,17 @@ Function Assert-KasmServiceStatus {
 }
 
 Function Install-KasmDesktopService {
-    $InstallerPath = Get-Installer -Directory $ScriptDirectory -Pattern $KasmDesktopServiceInstallerPattern -DownloadUrl $KasmDesktopServiceUrl -DownloadFile $KasmDesktopServiceInstaller
+    # Look up the exact pinned installer, not a wildcard: an installer left behind by an
+    # earlier version must not be picked up in place of the build this script was rendered for.
+    $InstallerPath = Get-Installer -Directory $ScriptDirectory -Pattern $KasmDesktopServiceInstaller -DownloadUrl $KasmDesktopServiceUrl -DownloadFile $KasmDesktopServiceInstaller -Offline $Offline
     
     if ($InstallerPath) {
+        # Remember whether an existing service was running so a failed upgrade can restore it
+        $ExistingService = Get-Service -Name "Kasm" -ErrorAction SilentlyContinue
+        $WasRunning = $ExistingService -and $ExistingService.Status -eq "Running"
+
         Stop-KasmDesktopService
-        
+
         Write-Log "Installing Kasm Desktop Service"
         Write-Log "Invoking $InstallerPath"
 
@@ -126,6 +131,20 @@ Function Install-KasmDesktopService {
             }
         } catch {
             $ErrorMessage = "Failed to run installer: $_"
+            Write-Log $ErrorMessage -EntryType "Error"
+
+            # The installer aborts before removing the existing service when its preflight
+            # checks fail, so restart the previous service instead of leaving the VM without one.
+            # If the installer already removed the service, there is nothing to restart.
+            if ($WasRunning -and (Get-Service -Name "Kasm" -ErrorAction SilentlyContinue)) {
+                Write-Log "Restarting previously running Kasm service after failed upgrade" -EntryType "Warning"
+                try {
+                    Start-KasmDesktopService
+                } catch {
+                    Write-Log "Failed to restart previous Kasm service: $_" -EntryType "Error"
+                }
+            }
+
             throw $ErrorMessage
         }
 
@@ -134,7 +153,13 @@ Function Install-KasmDesktopService {
         $service = Get-WmiObject -Class Win32_Service -Filter "Name='Kasm'"
         Write-Log "$($service.Description) successfully installed"
     } else {
-        throw "Failed to install desktop service. No installer available."
+        if ($Offline) {
+            $message = "Failed to install desktop service. Offline mode requires $KasmDesktopServiceInstaller in $ScriptDirectory"
+        } else {
+            $message = "Failed to install desktop service. Could not download $KasmDesktopServiceUrl"
+        }
+        Write-Log $message -EntryType "Error"
+        throw $message
     }
 }
 
