@@ -234,7 +234,8 @@ Function Register-KasmDesktopService {
             Write-Log "Setting flag --await-domain to $true"
         }
 
-        $KasmRegisterProc = Start-Process -FilePath $KasmInstallPath\agent.exe -ArgumentList "/S --register-host $KasmHostname --register-port 443 --server-id $ServerId --register-token $RegistrationToken $AwaitDomainFlag" -Wait -PassThru -RedirectStandardOutput "$RegisterStdout" -RedirectStandardError "$RegisterStderr"
+        # The backend verified above is unprefixed; an empty prefix keeps a reused VM from registering against a stale one.
+        $KasmRegisterProc = Start-Process -FilePath $KasmInstallPath\agent.exe -ArgumentList "/S --register-host $KasmHostname --register-port 443 --server-id $ServerId --register-token $RegistrationToken --api-url-prefix= $AwaitDomainFlag" -Wait -PassThru -RedirectStandardOutput "$RegisterStdout" -RedirectStandardError "$RegisterStderr"
         if ($KasmRegisterProc.ExitCode -eq 0) {
             if ($AwaitDomain) {
                 Write-Log "Registration successfully queued for exeuction after domain join"
